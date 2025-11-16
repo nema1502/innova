@@ -9,15 +9,40 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { updateCampaign } from '../../actions';
 import { toast } from 'sonner';
 import { useRouter, useParams } from 'next/navigation';
+import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 export default function EditCampaignPage() {
   const router = useRouter();
   const params = useParams();
   const id = params.id as string;
   const [loading, setLoading] = useState(false);
+  const [campaign, setCampaign] = useState<any>(null);
+  const [status, setStatus] = useState('draft');
+
+  useEffect(() => {
+    loadCampaign();
+  }, [id]);
+
+  async function loadCampaign() {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('campaigns')
+      .select('*')
+      .eq('id', id)
+      .single();
+
+    if (error) {
+      toast.error('Error al cargar la campaña');
+      router.push('/dashboard/campaigns');
+      return;
+    }
+
+    setCampaign(data);
+    setStatus(data.status);
+  }
 
   async function handleSubmit(formData: FormData) {
     setLoading(true);
@@ -30,6 +55,16 @@ export default function EditCampaignPage() {
       toast.success('Campaña actualizada exitosamente');
       router.push('/dashboard/campaigns');
     }
+  }
+
+  if (!campaign) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <div className="text-center">
+          <p className="text-muted-foreground">Cargando campaña...</p>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -54,29 +89,51 @@ export default function EditCampaignPage() {
           <form action={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="name">Nombre *</Label>
-              <Input id="name" name="name" required />
+              <Input 
+                id="name" 
+                name="name" 
+                defaultValue={campaign.name}
+                required 
+              />
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="description">Descripción</Label>
-              <Textarea id="description" name="description" rows={4} />
+              <Textarea 
+                id="description" 
+                name="description" 
+                rows={4}
+                defaultValue={campaign.description || ''}
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="start_date">Fecha de Inicio *</Label>
-                <Input id="start_date" name="start_date" type="date" required />
+                <Input 
+                  id="start_date" 
+                  name="start_date" 
+                  type="date" 
+                  defaultValue={campaign.start_date}
+                  required 
+                />
               </div>
 
               <div className="space-y-2">
                 <Label htmlFor="end_date">Fecha de Fin *</Label>
-                <Input id="end_date" name="end_date" type="date" required />
+                <Input 
+                  id="end_date" 
+                  name="end_date" 
+                  type="date" 
+                  defaultValue={campaign.end_date}
+                  required 
+                />
               </div>
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="status">Estado *</Label>
-              <Select name="status" defaultValue="draft">
+              <Select name="status" value={status} onValueChange={setStatus}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>

@@ -336,7 +336,7 @@ MIT License - ver `LICENSE` para más detalles
 
 ## 👤 Autor
 
-**Takenos Team**
+**Innova Team**
 
 ---
 

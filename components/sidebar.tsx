@@ -27,7 +27,7 @@ export function Sidebar() {
   return (
     <div className="flex h-screen w-64 flex-col bg-gray-900 text-white">
       <div className="flex h-16 items-center justify-center border-b border-gray-800">
-        <h1 className="text-2xl font-bold">Takenos CRM</h1>
+        <h1 className="text-2xl font-bold">takadata</h1>
       </div>
       <nav className="flex-1 space-y-1 px-3 py-4">
         {navigation.map((item) => {
