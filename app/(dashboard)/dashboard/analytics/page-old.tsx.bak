@@ -1,0 +1,265 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { createClient } from '@/lib/supabase/client';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Label } from '@/components/ui/label';
+import { exportToCSV, calculateEngagementRate } from '@/lib/utils';
+import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { Download } from 'lucide-react';
+import { toast } from 'sonner';
+
+const COLORS = ['#3b82f6', '#ef4444', '#10b981'];
+
+export default function AnalyticsPage() {
+  const [campaignId, setCampaignId] = useState('all');
+  const [influencerId, setInfluencerId] = useState('all');
+  const [platform, setPlatform] = useState('all');
+  const [metrics, setMetrics] = useState<any[]>([]);
+  const [campaigns, setCampaigns] = useState<any[]>([]);
+  const [influencers, setInfluencers] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    loadFilters();
+  }, []);
+
+  async function loadFilters() {
+    const supabase = createClient();
+    const { data: campaignsData } = await supabase.from('campaigns').select('id, name');
+    const { data: influencersData } = await supabase.from('influencers').select('id, name');
+    setCampaigns(campaignsData || []);
+    setInfluencers(influencersData || []);
+  }
+
+  async function loadMetrics() {
+    setLoading(true);
+    const supabase = createClient();
+
+    let query = supabase.from('metrics').select('*, campaigns(name), influencers(name)');
+
+    if (campaignId && campaignId !== 'all') query = query.eq('campaign_id', campaignId);
+    if (influencerId && influencerId !== 'all') query = query.eq('influencer_id', influencerId);
+    if (platform && platform !== 'all') query = query.eq('platform', platform);
+
+    const { data } = await query;
+    setMetrics(data || []);
+    setLoading(false);
+  }
+
+  function handleExport() {
+    if (metrics.length === 0) {
+      toast.error('No hay datos para exportar');
+      return;
+    }
+
+    const exportData = metrics.map(m => ({
+      Campaña: m.campaigns?.name || 'N/A',
+      Influencer: m.influencers?.name || 'N/A',
+      Plataforma: m.platform,
+      Vistas: m.views,
+      Likes: m.likes,
+      Shares: m.shares,
+      'Engagement Rate': calculateEngagementRate(m.likes, m.shares, m.views).toFixed(2) + '%',
+      Fecha: m.date,
+    }));
+
+    exportToCSV(exportData, `analytics_${new Date().toISOString().split('T')[0]}`);
+    toast.success('Datos exportados a CSV');
+  }
+
+  const totalViews = metrics.reduce((sum, m) => sum + m.views, 0);
+  const totalLikes = metrics.reduce((sum, m) => sum + m.likes, 0);
+  const totalShares = metrics.reduce((sum, m) => sum + m.shares, 0);
+  const engagementRate = calculateEngagementRate(totalLikes, totalShares, totalViews);
+
+  // Data for charts
+  const platformData = Object.entries(
+    metrics.reduce((acc: any, m) => {
+      acc[m.platform] = (acc[m.platform] || 0) + m.views;
+      return acc;
+    }, {})
+  ).map(([name, value]) => ({ name, value }));
+
+  const timelineData = metrics
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+    .map(m => ({
+      date: m.date,
+      views: m.views,
+      likes: m.likes,
+      shares: m.shares,
+    }));
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight">Analytics</h1>
+        <p className="text-muted-foreground">
+          Análisis detallado de métricas de rendimiento
+        </p>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Filtros</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="space-y-2">
+              <Label>Campaña</Label>
+              <Select value={campaignId} onValueChange={setCampaignId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Todas" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todas</SelectItem>
+                  {campaigns.map(c => (
+                    <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Influencer</Label>
+              <Select value={influencerId} onValueChange={setInfluencerId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Todos" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos</SelectItem>
+                  {influencers.map(i => (
+                    <SelectItem key={i.id} value={i.id}>{i.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Plataforma</Label>
+              <Select value={platform} onValueChange={setPlatform}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Todas" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todas</SelectItem>
+                  <SelectItem value="facebook">Facebook</SelectItem>
+                  <SelectItem value="instagram">Instagram</SelectItem>
+                  <SelectItem value="tiktok">TikTok</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex items-end gap-2">
+              <Button onClick={loadMetrics} disabled={loading}>
+                {loading ? 'Cargando...' : 'Aplicar Filtros'}
+              </Button>
+              <Button variant="outline" onClick={handleExport}>
+                <Download className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {metrics.length > 0 && (
+        <>
+          <div className="grid gap-4 md:grid-cols-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Total Vistas</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{totalViews.toLocaleString()}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Total Likes</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{totalLikes.toLocaleString()}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Total Shares</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{totalShares.toLocaleString()}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Engagement Rate</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{engagementRate.toFixed(2)}%</div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Vistas por Plataforma</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={300}>
+                  <BarChart data={platformData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="name" />
+                    <YAxis />
+                    <Tooltip />
+                    <Bar dataKey="value" fill="#3b82f6" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Distribución por Plataforma</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={300}>
+                  <PieChart>
+                    <Pie data={platformData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
+                      {platformData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                    <Legend />
+                  </PieChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Tendencia Temporal</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={300}>
+                <LineChart data={timelineData}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="date" />
+                  <YAxis />
+                  <Tooltip />
+                  <Legend />
+                  <Line type="monotone" dataKey="views" stroke="#3b82f6" />
+                  <Line type="monotone" dataKey="likes" stroke="#ef4444" />
+                  <Line type="monotone" dataKey="shares" stroke="#10b981" />
+                </LineChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+        </>
+      )}
+    </div>
+  );
+}
